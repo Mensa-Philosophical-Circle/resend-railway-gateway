@@ -12,6 +12,7 @@ func clearEnv(t *testing.T) {
 		"RESEND_API_KEY", "SMTP_LISTEN_ADDR", "HEALTH_ADDR", "PORT",
 		"SEND_TIMEOUT_SECONDS", "SEND_MAX_RETRIES", "SMTP_REQUIRE_AUTH",
 		"SMTP_USER", "SMTP_PASS", "ALLOWED_FROM_DOMAINS",
+		"SMTP_TLS_CERT", "SMTP_TLS_KEY", "SMTP_TLS_IMPLICIT",
 	} {
 		t.Setenv(k, "")
 	}
@@ -143,5 +144,64 @@ func TestLoad_MaxRetriesParsing(t *testing.T) {
 	}
 	if cfg.MaxRetries != 5 {
 		t.Errorf("MaxRetries = %d, want 5", cfg.MaxRetries)
+	}
+}
+
+func TestLoad_TLSPartialPairErrors(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("RESEND_API_KEY", "re_test")
+	t.Setenv("SMTP_REQUIRE_AUTH", "false")
+	// Only CERT without KEY — must fail.
+	t.Setenv("SMTP_TLS_CERT", "/some/cert.pem")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when SMTP_TLS_CERT is set but SMTP_TLS_KEY is not")
+	}
+
+	clearEnv(t)
+	t.Setenv("RESEND_API_KEY", "re_test")
+	t.Setenv("SMTP_REQUIRE_AUTH", "false")
+	// Only KEY without CERT — must fail.
+	t.Setenv("SMTP_TLS_KEY", "/some/key.pem")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when SMTP_TLS_KEY is set but SMTP_TLS_CERT is not")
+	}
+}
+
+func TestLoad_TLSImplicitWithoutCertIsAllowed(t *testing.T) {
+	// SMTP_TLS_IMPLICIT=true is valid without cert files — a self-signed cert
+	// is generated at runtime.
+	clearEnv(t)
+	t.Setenv("RESEND_API_KEY", "re_test")
+	t.Setenv("SMTP_REQUIRE_AUTH", "false")
+	t.Setenv("SMTP_TLS_IMPLICIT", "true")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.TLSImplicit {
+		t.Error("TLSImplicit should be true when SMTP_TLS_IMPLICIT=true")
+	}
+}
+
+func TestLoad_TLSFieldsRoundTrip(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("RESEND_API_KEY", "re_test")
+	t.Setenv("SMTP_REQUIRE_AUTH", "false")
+	t.Setenv("SMTP_TLS_CERT", "/etc/ssl/cert.pem")
+	t.Setenv("SMTP_TLS_KEY", "/etc/ssl/key.pem")
+	t.Setenv("SMTP_TLS_IMPLICIT", "true")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.TLSCertFile != "/etc/ssl/cert.pem" {
+		t.Errorf("TLSCertFile = %q, want /etc/ssl/cert.pem", cfg.TLSCertFile)
+	}
+	if cfg.TLSKeyFile != "/etc/ssl/key.pem" {
+		t.Errorf("TLSKeyFile = %q, want /etc/ssl/key.pem", cfg.TLSKeyFile)
+	}
+	if !cfg.TLSImplicit {
+		t.Error("TLSImplicit should be true when SMTP_TLS_IMPLICIT=true")
 	}
 }

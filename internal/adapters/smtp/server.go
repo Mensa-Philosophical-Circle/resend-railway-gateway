@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"io"
 	"mime"
@@ -29,6 +30,10 @@ type Options struct {
 	// AllowedFromDomains, when non-empty, restricts the envelope MAIL FROM domain
 	// to this allowlist (lower-cased).
 	AllowedFromDomains []string
+	// TLSConfig, when non-nil, is applied to the SMTP server to enable STARTTLS
+	// (or implicit TLS when combined with ListenAndServeTLS). AUTH PLAIN is then
+	// no longer sent over an unencrypted connection.
+	TLSConfig *tls.Config
 }
 
 // ErrServerClosed is returned by Shutdown when the server was already closed.
@@ -173,16 +178,25 @@ func (b *Backend) NewSession(_ *goSMTP.Conn) (goSMTP.Session, error) {
 // NewServer creates and configures a new SMTP server.
 // - addr: Listen address (e.g., ":2525")
 // - service: Application service for handling emails
-// - opts: Access-control options (AUTH, sender allowlist)
+// - opts: Access-control options (AUTH, sender allowlist, optional TLS)
+//
+// When opts.TLSConfig is non-nil the server advertises STARTTLS. Callers that
+// want implicit TLS (SMTPS) should use s.ListenAndServeTLS instead of
+// s.ListenAndServe after receiving the returned server.
 func NewServer(addr string, service *app.Service, opts Options) *goSMTP.Server {
 	backend := &Backend{service: service, opts: opts}
 	s := goSMTP.NewServer(backend)
 	s.Addr = addr
 	s.Domain = "localhost"
-	// AUTH PLAIN is transmitted over the (private-network) connection without
-	// TLS; the calling service reaches this listener over Railway's private
-	// network, so insecure AUTH is permitted here.
-	s.AllowInsecureAuth = true
+	if opts.TLSConfig != nil {
+		s.TLSConfig = opts.TLSConfig
+		// AUTH PLAIN is protected by TLS — insecure auth no longer needed.
+		s.AllowInsecureAuth = false
+	} else {
+		// No TLS: the listener is expected to be on a private network (e.g.
+		// Railway's internal network). Insecure AUTH is permitted in that context.
+		s.AllowInsecureAuth = true
+	}
 	return s
 }
 

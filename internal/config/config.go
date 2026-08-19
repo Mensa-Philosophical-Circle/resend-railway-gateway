@@ -36,6 +36,16 @@ type Config struct {
 	// AllowedFromDomains, when non-empty, restricts the envelope MAIL FROM domain
 	// to this allowlist. Domains are stored lower-cased.
 	AllowedFromDomains []string
+
+	// TLSCertFile and TLSKeyFile are the paths to a PEM-encoded certificate and
+	// private key. When both are set the SMTP server advertises STARTTLS and,
+	// if SMTP_TLS_IMPLICIT=true, binds an implicit-TLS (SMTPS) listener.
+	// Leave both empty to keep the existing plain-text listener behaviour.
+	TLSCertFile string
+	TLSKeyFile  string
+	// TLSImplicit, when true together with TLSCertFile/TLSKeyFile, makes the
+	// server use implicit TLS (SMTPS) instead of STARTTLS.
+	TLSImplicit bool
 }
 
 func getenv(key, def string) string {
@@ -106,6 +116,7 @@ func HealthAddrFromEnv() string {
 // missing or inconsistent:
 //   - RESEND_API_KEY must be present and non-empty.
 //   - When SMTP AUTH is required (the default), SMTP_USER and SMTP_PASS must be set.
+//   - SMTP_TLS_CERT and SMTP_TLS_KEY must both be set or both be absent.
 func Load() (Config, error) {
 	key := strings.TrimSpace(os.Getenv("RESEND_API_KEY"))
 	if key == "" {
@@ -138,6 +149,16 @@ func Load() (Config, error) {
 				"or set SMTP_REQUIRE_AUTH=false only when binding to a trusted private network")
 	}
 
+	tlsCert := strings.TrimSpace(os.Getenv("SMTP_TLS_CERT"))
+	tlsKey := strings.TrimSpace(os.Getenv("SMTP_TLS_KEY"))
+	if (tlsCert == "") != (tlsKey == "") {
+		return Config{}, fmt.Errorf(
+			"SMTP_TLS_CERT and SMTP_TLS_KEY must both be set or both be absent")
+	}
+	tlsImplicit := parseBool(os.Getenv("SMTP_TLS_IMPLICIT"), false)
+	// No cert-file validation for TLSImplicit: an ephemeral self-signed cert
+	// is generated at startup when SMTP_TLS_CERT/KEY are not provided.
+
 	return Config{
 		ResendAPIKey:       key,
 		SMTPListenAddr:     addr,
@@ -148,5 +169,8 @@ func Load() (Config, error) {
 		SMTPUser:           user,
 		SMTPPass:           pass,
 		AllowedFromDomains: parseDomains(os.Getenv("ALLOWED_FROM_DOMAINS")),
+		TLSCertFile:        tlsCert,
+		TLSKeyFile:         tlsKey,
+		TLSImplicit:        tlsImplicit,
 	}, nil
 }

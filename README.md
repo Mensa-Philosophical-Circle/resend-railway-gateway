@@ -77,8 +77,24 @@ clear message and non-zero exit (never a panic) if something required is missing
 - `ALLOWED_FROM_DOMAINS` (default unset): comma-separated allowlist of envelope
   `MAIL FROM` domains (e.g. `example.com,mail.example.com`). When set, senders
   from other domains are rejected with SMTP `550`. Unset allows any domain.
-- `LOG_LEVEL` (default `INFO`): logging verbosity.
-  - Possible values: `DEBUG`, `INFO`, `WARN`, `ERROR`.
+- **TLS / STARTTLS** — STARTTLS is enabled automatically with an ephemeral
+  self-signed certificate generated at startup. No cert files or extra env vars
+  are required. SMTP clients that validate the certificate chain (e.g. Infisical)
+  must disable certificate validation for private-network connections:
+
+  | Client | Variable to set |
+  |--------|----------------|
+  | Infisical | `SMTP_TLS_REJECT_UNAUTHORIZED=false` |
+  | Node.js (global) | `NODE_TLS_REJECT_UNAUTHORIZED=0` |
+
+  To use a real CA-signed certificate instead of the auto-generated one:
+  - `SMTP_TLS_CERT`: absolute path to a PEM certificate file.
+  - `SMTP_TLS_KEY`: absolute path to the matching PEM private key file.
+    Both must be set together or both absent.
+  - `SMTP_TLS_IMPLICIT` (default `false`): `true` = implicit TLS (SMTPS, port
+    `465`); `false` = STARTTLS on the normal listen port.
+- `LOG_LEVEL` (default `INFO`): logging verbosity (`DEBUG`, `INFO`, `WARN`, `ERROR`).
+
 
 ### Health endpoint & smoke test
 `GET /health` returns `200 {"status":"ok"}` when the process is up and
@@ -278,6 +294,12 @@ docker run -d \
 - `SEND_MAX_RETRIES` - Transient-failure retries (default: `3`)
 - `SMTP_REQUIRE_AUTH` - Require AUTH (default: `true`)
 - `ALLOWED_FROM_DOMAINS` - Comma-separated sender-domain allowlist
+- `SMTP_TLS_CERT` - Path to PEM certificate file (enables STARTTLS / SMTPS)
+- `SMTP_TLS_KEY` - Path to matching PEM private key file
+- `SMTP_TLS_IMPLICIT` - `true` = implicit TLS/SMTPS, `false` = STARTTLS (default: `false`)
+- `SMTP_TLS_DOMAIN` - Domain for automatic Let's Encrypt cert (autocert); mutually exclusive with `SMTP_TLS_CERT`/`KEY`
+- `SMTP_TLS_CACHE_DIR` - Directory to cache autocert certs (default: `./certs-cache`)
+- `ACME_HTTP_ADDR` - Address for ACME HTTP-01 challenge server (default: `:80`)
 - `LOG_LEVEL` - Control logging verbosity
 
 **Port Configuration:**
