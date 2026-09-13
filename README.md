@@ -2,7 +2,6 @@
 
 A production-ready Go service that accepts SMTP messages and relays them to Resend via HTTPS API. Built with clean architecture principles (DDD + SOLID) for maintainability and scalability.
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/infisical-open-source-secrets-management?referralCode=b-F5PC&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
 ## Features
 - **DDD + SOLID**: clear domain, application, and adapter layers
